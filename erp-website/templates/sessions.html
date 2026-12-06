@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}SessionInfo - Patient #{{ patient["ID"] }}{% endblock %}
+{% block content %}
+  <div class="toolbar">
+    <h1>SessionInfo — Patient #{{ patient["ID"] }}: {{ patient["FirstNames"] or "" }} {{ patient["Surname"] or "" }}</h1>
+    <a class="btn secondary" href="{{ url_for('index') }}">Back to Patients</a>
+  </div>
+
+  {% if saved %}
+    <div class="notice">
+      {% if saved == "new" %}Created new SessionInfo entry.{% else %}Saved SessionInfo #{{ saved }}.{% endif %}
+    </div>
+  {% endif %}
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Entry</th>
+          <th>In Facility</th>
+          <th>Facility Name</th>
+          <th>Referring Dr</th>
+          <th>Medical Aid</th>
+          <th>Codes</th>
+          <th>Session Date</th>
+          <th>Session Code</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            New
+            <form id="session-new" method="post" action="{{ url_for('create_session', patient_id=patient['ID']) }}"></form>
+          </td>
+          <td><input form="session-new" class="short" name="InFacility" placeholder="Yes/No"></td>
+          <td><input form="session-new" name="FacilityName"></td>
+          <td><input form="session-new" name="ReferringDr"></td>
+          <td><input form="session-new" class="wide" name="MedicalAid" value="{{ default_medical_aid }}"></td>
+          <td><input form="session-new" name="Codes"></td>
+          <td><input form="session-new" type="date" name="SessionDate"></td>
+          <td><input form="session-new" class="short" name="SessionCode"></td>
+          <td><button class="btn" type="submit" form="session-new">Create</button></td>
+        </tr>
+
+        {% for s in sessions %}
+          {% set form_id = "session-form-" ~ s["rowid"] %}
+          <tr>
+            <td>
+              #{{ s["rowid"] }}
+              <form id="{{ form_id }}" method="post" action="{{ url_for('update_session', patient_id=patient['ID'], session_rowid=s['rowid']) }}"></form>
+            </td>
+            <td><input form="{{ form_id }}" class="short" name="InFacility" value="{{ s['InFacility'] or '' }}"></td>
+            <td><input form="{{ form_id }}" name="FacilityName" value="{{ s['FacilityName'] or '' }}"></td>
+            <td><input form="{{ form_id }}" name="ReferringDr" value="{{ s['ReferringDr'] or '' }}"></td>
+            <td><input form="{{ form_id }}" class="wide" name="MedicalAid" value="{{ s['MedicalAid'] or '' }}"></td>
+            <td><input form="{{ form_id }}" name="Codes" value="{{ s['Codes'] or '' }}"></td>
+            <td><input form="{{ form_id }}" type="date" name="SessionDate" value="{{ s['SessionDate'] or '' }}"></td>
+            <td><input form="{{ form_id }}" class="short" name="SessionCode" value="{{ s['SessionCode'] or '' }}"></td>
+            <td><button class="btn" type="submit" form="{{ form_id }}">Save</button></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

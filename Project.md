@@ -14,7 +14,7 @@ PDF document location
 There is then 2 folders in here used for the processing of the OCR documents
 inbox, completed
 
-Create folder called db_startup and in there put the sql scripts located in popscripts and have a python script run the queries againts the db.
+Create folder called db_startup and in there put the sql scripts located in popscripts that describe the 2 tables required. and have a python script run the queries againts the db.
 For database if there is not db in location create a sqlite db and run.
 
 OCR solution

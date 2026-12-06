@@ -1,0 +1,196 @@
+from contextlib import closing
+import os
+import sqlite3
+from pathlib import Path
+
+from flask import Flask, abort, redirect, render_template, request, url_for
+
+app = Flask(__name__)
+
+
+def get_db_path() -> Path:
+    return Path(os.environ.get("DB_PATH", "/data/database/database.db"))
+
+
+def open_db() -> sqlite3.Connection:
+    conn = sqlite3.connect(get_db_path(), timeout=30.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}, 200
+
+
+@app.get("/")
+def index():
+    if not get_db_path().is_file():
+        return render_template("index.html", rows=[], saved=request.args.get("saved"))
+    with closing(open_db()) as conn:
+        rows = conn.execute(
+            '''
+            SELECT
+                p."ID",
+                p."FirstNames",
+                p."Surname",
+                p."IDnumber",
+                p."Email",
+                p."Cell",
+                p."Status",
+                m.rowid AS "medical_aid_rowid",
+                m."MedicalAid",
+                m."MedAidNumber",
+                m."AuthNumber",
+                m."ICDCodes"
+            FROM "Patient" p
+            LEFT JOIN "MedicalAid" m ON m."PatientID" = p."ID"
+            ORDER BY p."ID", m.rowid
+            '''
+        ).fetchall()
+    return render_template("index.html", rows=rows, saved=request.args.get("saved"))
+
+
+@app.post("/patient/<int:patient_id>/update")
+def update_patient(patient_id: int):
+    form = request.form
+    med_rowid = form.get("medical_aid_rowid", "").strip()
+    med_values = (
+        form.get("MedicalAid", "").strip(),
+        form.get("MedAidNumber", "").strip(),
+        form.get("AuthNumber", "").strip(),
+        form.get("ICDCodes", "").strip(),
+    )
+
+    with closing(open_db()) as conn:
+        with conn:
+            cur = conn.execute(
+                '''
+                UPDATE "Patient"
+                SET "FirstNames" = ?, "Surname" = ?, "IDnumber" = ?, "Email" = ?, "Cell" = ?, "Status" = ?
+                WHERE "ID" = ?
+                ''',
+                (
+                    form.get("FirstNames", "").strip(),
+                    form.get("Surname", "").strip(),
+                    form.get("IDnumber", "").strip(),
+                    form.get("Email", "").strip(),
+                    form.get("Cell", "").strip(),
+                    form.get("Status", "").strip() or "New",
+                    patient_id,
+                ),
+            )
+            if cur.rowcount == 0:
+                abort(404)
+
+            if med_rowid:
+                conn.execute(
+                    '''
+                    UPDATE "MedicalAid"
+                    SET "MedicalAid" = ?, "MedAidNumber" = ?, "AuthNumber" = ?, "ICDCodes" = ?
+                    WHERE rowid = ? AND "PatientID" = ?
+                    ''',
+                    (*med_values, int(med_rowid), patient_id),
+                )
+            elif any(med_values):
+                conn.execute(
+                    '''
+                    INSERT INTO "MedicalAid" ("MedicalAid", "MedAidNumber", "AuthNumber", "ICDCodes", "PatientID")
+                    VALUES (?, ?, ?, ?, ?)
+                    ''',
+                    (*med_values, patient_id),
+                )
+
+    return redirect(url_for("index", saved=patient_id))
+
+
+@app.get("/patient/<int:patient_id>/sessions")
+def patient_sessions(patient_id: int):
+    with closing(open_db()) as conn:
+        patient = conn.execute(
+            'SELECT "ID", "FirstNames", "Surname", "IDnumber", "Status" FROM "Patient" WHERE "ID" = ?',
+            (patient_id,),
+        ).fetchone()
+        if patient is None:
+            abort(404)
+
+        med_aid = conn.execute(
+            'SELECT "MedicalAid" FROM "MedicalAid" WHERE "PatientID" = ? ORDER BY rowid LIMIT 1',
+            (patient_id,),
+        ).fetchone()
+
+        sessions = conn.execute(
+            '''
+            SELECT rowid, "InFacility", "FacilityName", "ReferringDr", "MedicalAid", "Codes", "SessionDate", "SessionCode"
+            FROM "SessionInfo"
+            WHERE "PatientID" = ?
+            ORDER BY "SessionDate" DESC, rowid DESC
+            ''',
+            (patient_id,),
+        ).fetchall()
+
+    default_medical_aid = med_aid["MedicalAid"] if med_aid else ""
+    return render_template(
+        "sessions.html",
+        patient=patient,
+        sessions=sessions,
+        default_medical_aid=default_medical_aid,
+        saved=request.args.get("saved"),
+    )
+
+
+@app.post("/patient/<int:patient_id>/sessions/create")
+def create_session(patient_id: int):
+    form = request.form
+    with closing(open_db()) as conn:
+        with conn:
+            exists = conn.execute('SELECT 1 FROM "Patient" WHERE "ID" = ?', (patient_id,)).fetchone()
+            if exists is None:
+                abort(404)
+            conn.execute(
+                '''
+                INSERT INTO "SessionInfo"
+                    ("InFacility", "FacilityName", "ReferringDr", "MedicalAid", "Codes", "SessionDate", "SessionCode", "PatientID")
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ''',
+                (
+                    form.get("InFacility", "").strip(),
+                    form.get("FacilityName", "").strip(),
+                    form.get("ReferringDr", "").strip(),
+                    form.get("MedicalAid", "").strip(),
+                    form.get("Codes", "").strip(),
+                    form.get("SessionDate", "").strip(),
+                    form.get("SessionCode", "").strip(),
+                    patient_id,
+                ),
+            )
+    return redirect(url_for("patient_sessions", patient_id=patient_id, saved="new"))
+
+
+@app.post("/patient/<int:patient_id>/sessions/<int:session_rowid>/update")
+def update_session(patient_id: int, session_rowid: int):
+    form = request.form
+    with closing(open_db()) as conn:
+        with conn:
+            cur = conn.execute(
+                '''
+                UPDATE "SessionInfo"
+                SET "InFacility" = ?, "FacilityName" = ?, "ReferringDr" = ?, "MedicalAid" = ?, "Codes" = ?, "SessionDate" = ?, "SessionCode" = ?
+                WHERE rowid = ? AND "PatientID" = ?
+                ''',
+                (
+                    form.get("InFacility", "").strip(),
+                    form.get("FacilityName", "").strip(),
+                    form.get("ReferringDr", "").strip(),
+                    form.get("MedicalAid", "").strip(),
+                    form.get("Codes", "").strip(),
+                    form.get("SessionDate", "").strip(),
+                    form.get("SessionCode", "").strip(),
+                    session_rowid,
+                    patient_id,
+                ),
+            )
+            if cur.rowcount == 0:
+                abort(404)
+    return redirect(url_for("patient_sessions", patient_id=patient_id, saved=session_rowid))

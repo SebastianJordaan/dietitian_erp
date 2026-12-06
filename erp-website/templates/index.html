@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Patients & Medical Aid{% endblock %}
+{% block content %}
+  <div class="toolbar">
+    <h1>Patients &amp; Linked Medical Aid</h1>
+  </div>
+
+  {% if saved %}
+    <div class="notice">Saved changes for Patient #{{ saved }}.</div>
+  {% endif %}
+
+  <div class="table-wrap">
+    {% if rows %}
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>First Names</th>
+            <th>Surname</th>
+            <th>ID Number</th>
+            <th>Email</th>
+            <th>Cell</th>
+            <th>Status</th>
+            <th>Medical Aid</th>
+            <th>Med Aid No.</th>
+            <th>Auth No.</th>
+            <th>ICD Codes</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            {% set form_id = "patient-form-" ~ row["ID"] ~ "-" ~ (row["medical_aid_rowid"] or 0) %}
+            <tr>
+              <td>
+                #{{ row["ID"] }}
+                <form id="{{ form_id }}" method="post" action="{{ url_for('update_patient', patient_id=row['ID']) }}">
+                  <input type="hidden" name="medical_aid_rowid" value="{{ row['medical_aid_rowid'] or '' }}">
+                </form>
+              </td>
+              <td><input form="{{ form_id }}" name="FirstNames" value="{{ row['FirstNames'] or '' }}"></td>
+              <td><input form="{{ form_id }}" name="Surname" value="{{ row['Surname'] or '' }}"></td>
+              <td><input form="{{ form_id }}" name="IDnumber" value="{{ row['IDnumber'] or '' }}"></td>
+              <td><input form="{{ form_id }}" class="wide" name="Email" value="{{ row['Email'] or '' }}"></td>
+              <td><input form="{{ form_id }}" name="Cell" value="{{ row['Cell'] or '' }}"></td>
+              <td><input form="{{ form_id }}" class="short" name="Status" value="{{ row['Status'] or '' }}"></td>
+              <td><input form="{{ form_id }}" class="wide" name="MedicalAid" value="{{ row['MedicalAid'] or '' }}"></td>
+              <td><input form="{{ form_id }}" name="MedAidNumber" value="{{ row['MedAidNumber'] or '' }}"></td>
+              <td><input form="{{ form_id }}" name="AuthNumber" value="{{ row['AuthNumber'] or '' }}"></td>
+              <td><input form="{{ form_id }}" class="short" name="ICDCodes" value="{{ row['ICDCodes'] or '' }}"></td>
+              <td>
+                <div class="actions">
+                  <button class="btn" type="submit" form="{{ form_id }}">Save</button>
+                  <a class="btn secondary" href="{{ url_for('patient_sessions', patient_id=row['ID']) }}">Sessions</a>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="empty">No patient records found.</p>
+    {% endif %}
+  </div>
+{% endblock %}
