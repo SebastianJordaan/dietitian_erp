@@ -1,3 +1,4 @@
+from contextlib import closing
 import os
 import sqlite3
 from pathlib import Path
@@ -9,9 +10,12 @@ def init_db(db_path: Path, scripts_dir: Path) -> None:
     if not sql_files:
         raise FileNotFoundError(f"No .sql files found in {scripts_dir}")
 
-    with sqlite3.connect(db_path, timeout=30.0) as conn:
+    with closing(sqlite3.connect(db_path, timeout=30.0)) as conn:
         for sql_file in sql_files:
             conn.executescript(sql_file.read_text(encoding="utf-8"))
+        patient_cols = {row[1] for row in conn.execute('PRAGMA table_info("Patient")')}
+        if "Status" not in patient_cols:
+            conn.execute('ALTER TABLE "Patient" ADD COLUMN "Status" TEXT NOT NULL DEFAULT \'New\'')
         conn.commit()
     print(f"Initialized database at {db_path} ({len(sql_files)} scripts)")
 
