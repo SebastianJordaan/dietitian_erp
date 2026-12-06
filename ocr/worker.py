@@ -57,8 +57,9 @@ def is_stable_file(path: Path, stability_seconds: float, now: float) -> bool:
 def process_pdf(pdf_path: Path, db_path: Path, completed_dir: Path) -> None:
     fields = dict(extract_fields(pdf_path))
     with closing(sqlite3.connect(db_path, timeout=30.0)) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
         with conn:
-            conn.execute(
+            cursor = conn.execute(
                 'INSERT INTO "Patient" ("FirstNames", "Surname", "IDnumber", "Email", "Cell") VALUES (?, ?, ?, ?, ?)',
                 (
                     fields.get("First Names", ""),
@@ -68,13 +69,15 @@ def process_pdf(pdf_path: Path, db_path: Path, completed_dir: Path) -> None:
                     fields.get("Cell", ""),
                 ),
             )
+            patient_id = cursor.lastrowid
             conn.execute(
-                'INSERT INTO "MedicalAid" ("MedicalAid", "MedAidNumber", "AuthNumber", "ICDCodes") VALUES (?, ?, ?, ?)',
+                'INSERT INTO "MedicalAid" ("MedicalAid", "MedAidNumber", "AuthNumber", "ICDCodes", "PatientID") VALUES (?, ?, ?, ?, ?)',
                 (
                     fields.get("Medical Aid", ""),
                     fields.get("Med Aid No.", ""),
                     fields.get("Confirmed", ""),
                     fields.get("ICD Codes", ""),
+                    patient_id,
                 ),
             )
     dest = unique_dest(completed_dir, pdf_path.name)

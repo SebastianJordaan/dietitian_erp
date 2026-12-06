@@ -1,4 +1,5 @@
 CREATE TABLE IF NOT EXISTS "Patient" (
+    "ID" INTEGER PRIMARY KEY AUTOINCREMENT,
     "FirstNames" TEXT,
     "Surname" TEXT,
     "IDnumber" TEXT,
