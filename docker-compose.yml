@@ -1,0 +1,25 @@
+services:
+  ocr:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: erp-ocr
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      DB_PATH: /data/database/database.db
+      POPSCRIPTS_DIR: /app/popscripts
+      OCR_WORK_DIR: /data/documents
+      POLL_INTERVAL_SECONDS: "2.0"
+      FILE_STABILITY_SECONDS: "2.0"
+    volumes:
+      - /home/sebastian/erp-data/database:/data/database
+      - /home/sebastian/erp-data/documents:/data/documents
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s

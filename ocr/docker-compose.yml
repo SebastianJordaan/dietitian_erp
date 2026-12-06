@@ -1,6 +1,0 @@
-services:
-  ocr:
-    build: .
-    volumes:
-      - ..:/data:ro
-    command: ["/data/SubmissionForm.pdf"]
