@@ -4,5 +4,6 @@ CREATE TABLE IF NOT EXISTS "Patient" (
     "Surname" TEXT,
     "IDnumber" TEXT,
     "Email" TEXT,
-    "Cell" TEXT
+    "Cell" TEXT,
+    "Status" TEXT NOT NULL DEFAULT 'New'
 );
