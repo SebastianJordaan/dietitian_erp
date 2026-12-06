@@ -27,29 +27,33 @@ def health():
 @app.get("/")
 def index():
     if not get_db_path().is_file():
-        return render_template("index.html", rows=[], saved=request.args.get("saved"))
-    with closing(open_db()) as conn:
-        rows = conn.execute(
-            '''
-            SELECT
-                p."ID",
-                p."FirstNames",
-                p."Surname",
-                p."IDnumber",
-                p."Email",
-                p."Cell",
-                p."Status",
-                m.rowid AS "medical_aid_rowid",
-                m."MedicalAid",
-                m."MedAidNumber",
-                m."AuthNumber",
-                m."ICDCodes"
-            FROM "Patient" p
-            LEFT JOIN "MedicalAid" m ON m."PatientID" = p."ID"
-            ORDER BY p."ID", m.rowid
-            '''
-        ).fetchall()
-    return render_template("index.html", rows=rows, saved=request.args.get("saved"))
+        return render_template("index.html", rows=[], saved=request.args.get("saved"), error=None)
+    try:
+        with closing(open_db()) as conn:
+            rows = conn.execute(
+                '''
+                SELECT
+                    p."ID",
+                    p."FirstNames",
+                    p."Surname",
+                    p."IDnumber",
+                    p."Email",
+                    p."Cell",
+                    p."Status",
+                    m.rowid AS "medical_aid_rowid",
+                    m."MedicalAid",
+                    m."MedAidNumber",
+                    m."AuthNumber",
+                    m."ICDCodes"
+                FROM "Patient" p
+                LEFT JOIN "MedicalAid" m ON m."PatientID" = p."ID"
+                ORDER BY p."ID", m.rowid
+                '''
+            ).fetchall()
+    except sqlite3.Error as exc:
+        app.logger.exception("Database query failed on /")
+        return render_template("index.html", rows=[], saved=None, error=str(exc))
+    return render_template("index.html", rows=rows, saved=request.args.get("saved"), error=None)
 
 
 @app.post("/patient/<int:patient_id>/update")

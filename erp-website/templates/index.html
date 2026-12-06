@@ -5,6 +5,10 @@
     <h1>Patients &amp; Linked Medical Aid</h1>
   </div>
 
+  {% if error %}
+    <div class="error">Database error: {{ error }}</div>
+  {% endif %}
+
   {% if saved %}
     <div class="notice">Saved changes for Patient #{{ saved }}.</div>
   {% endif %}
