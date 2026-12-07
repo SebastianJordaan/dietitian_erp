@@ -1,6 +1,8 @@
 from contextlib import closing
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
+import re
 import shutil
 import signal
 import sqlite3
@@ -35,18 +37,34 @@ class HealthHandler(BaseHTTPRequestHandler):
         return
 
 
-def unique_dest(completed_dir: Path, filename: str) -> Path:
-    dest = completed_dir / filename
-    if not dest.exists():
-        return dest
-    stem = Path(filename).stem
-    suffix = Path(filename).suffix
-    i = 1
+PROCESSED_NAME_RE = re.compile(r"^(?:[A-Za-z0-9-]+_)?(?:19|20)\d{6}\d{3,}\.pdf$", re.IGNORECASE)
+
+
+def is_processed_filename(filename: str) -> bool:
+    return PROCESSED_NAME_RE.match(filename) is not None
+
+
+def processed_dest(completed_dir: Path, id_number: str, now: datetime | None = None) -> Path:
+    """Build `<ID>_<YYYYMMDD><NNN>.pdf` (or `<YYYYMMDD><NNN>.pdf` if ID is empty)."""
+    completed_dir.mkdir(parents=True, exist_ok=True)
+    clean_id = re.sub(r"[^A-Za-z0-9-]+", "", id_number)
+    date_str = (now or datetime.now()).strftime("%Y%m%d")
+    prefix = f"{clean_id}_{date_str}" if clean_id else date_str
+    seq_re = re.compile(rf"^{re.escape(prefix)}(\d+)\.pdf$", re.IGNORECASE)
+
+    max_seq = 0
+    for entry in completed_dir.iterdir():
+        if entry.is_file():
+            match = seq_re.match(entry.name)
+            if match:
+                max_seq = max(max_seq, int(match.group(1)))
+
+    seq = max_seq + 1
     while True:
-        candidate = completed_dir / f"{stem}_{i}{suffix}"
+        candidate = completed_dir / f"{prefix}{seq:03d}.pdf"
         if not candidate.exists():
             return candidate
-        i += 1
+        seq += 1
 
 
 def is_stable_file(path: Path, stability_seconds: float, now: float) -> bool:
@@ -81,7 +99,7 @@ def process_pdf(pdf_path: Path, db_path: Path, completed_dir: Path) -> None:
                     patient_id,
                 ),
             )
-    dest = unique_dest(completed_dir, pdf_path.name)
+    dest = processed_dest(completed_dir, fields.get("ID No.", ""))
     shutil.move(str(pdf_path), str(dest))
     print(f"Processed {pdf_path.name} -> {dest.name}", flush=True)
 
@@ -96,6 +114,8 @@ def process_inbox(
     processed = 0
     for pdf_path in pdfs:
         try:
+            if is_processed_filename(pdf_path.name):
+                continue
             if not is_stable_file(pdf_path, stability_seconds, now):
                 continue
             process_pdf(pdf_path, db_path, completed_dir)

@@ -23,3 +23,25 @@ services:
       timeout: 5s
       retries: 3
       start_period: 5s
+
+  gdrive-sync:
+    image: rclone/rclone:latest
+    container_name: erp-gdrive-sync
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    entrypoint: ["/bin/sh", "/scripts/sync.sh"]
+    environment:
+      HOME: /tmp
+      RCLONE_CONFIG: /dev/null
+      RCLONE_CONFIG_GDRIVE_TYPE: drive
+      RCLONE_CONFIG_GDRIVE_SCOPE: drive.readonly
+      RCLONE_CONFIG_GDRIVE_SERVICE_ACCOUNT_FILE: /config/service-account.json
+      RCLONE_CONFIG_GDRIVE_ROOT_FOLDER_ID: ${GDRIVE_FOLDER_ID:?Set GDRIVE_FOLDER_ID in .env}
+      INBOX_DIR: /data/documents/inbox
+      STAGING_DIR: /data/documents/.gdrive-staging
+      STATE_FILE: /data/documents/.gdrive_synced_ids
+      SYNC_INTERVAL_SECONDS: ${GDRIVE_SYNC_INTERVAL_SECONDS:-30}
+    volumes:
+      - /home/sebastian/erp-data/documents:/data/documents
+      - ${GDRIVE_SA_KEY_PATH:-/home/sebastian/erp-data/gdrive/service-account.json}:/config/service-account.json:ro
+      - ./gdrive-sync/sync.sh:/scripts/sync.sh:ro
