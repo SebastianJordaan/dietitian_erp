@@ -39,6 +39,7 @@ def index():
                     p."IDnumber",
                     p."Email",
                     p."Cell",
+                    p."AdmissionDate",
                     p."Status",
                     m.rowid AS "medical_aid_rowid",
                     m."MedicalAid",
@@ -72,7 +73,7 @@ def update_patient(patient_id: int):
             cur = conn.execute(
                 '''
                 UPDATE "Patient"
-                SET "FirstNames" = ?, "Surname" = ?, "IDnumber" = ?, "Email" = ?, "Cell" = ?, "Status" = ?
+                SET "FirstNames" = ?, "Surname" = ?, "IDnumber" = ?, "Email" = ?, "Cell" = ?, "AdmissionDate" = ?, "Status" = ?
                 WHERE "ID" = ?
                 ''',
                 (
@@ -81,6 +82,7 @@ def update_patient(patient_id: int):
                     form.get("IDnumber", "").strip(),
                     form.get("Email", "").strip(),
                     form.get("Cell", "").strip(),
+                    form.get("AdmissionDate", "").strip(),
                     form.get("Status", "").strip() or "New",
                     patient_id,
                 ),

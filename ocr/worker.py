@@ -60,13 +60,14 @@ def process_pdf(pdf_path: Path, db_path: Path, completed_dir: Path) -> None:
         conn.execute("PRAGMA foreign_keys = ON")
         with conn:
             cursor = conn.execute(
-                'INSERT INTO "Patient" ("FirstNames", "Surname", "IDnumber", "Email", "Cell") VALUES (?, ?, ?, ?, ?)',
+                'INSERT INTO "Patient" ("FirstNames", "Surname", "IDnumber", "Email", "Cell", "AdmissionDate") VALUES (?, ?, ?, ?, ?, ?)',
                 (
                     fields.get("First Names", ""),
                     fields.get("Surname", ""),
                     fields.get("ID No.", ""),
                     fields.get("Email", ""),
                     fields.get("Cell", ""),
+                    fields.get("Admission Date", ""),
                 ),
             )
             patient_id = cursor.lastrowid

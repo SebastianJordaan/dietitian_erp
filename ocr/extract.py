@@ -19,6 +19,8 @@ FIELDS = [
     ("ICD Codes", ("icd", "codes"), 1.0, None),
 ]
 
+DATE_RE = re.compile(r"\b(?:\d{2}[/-]\d{2}[/-]\d{4}|\d{4}[/-]\d{2}[/-]\d{2})\b")
+
 
 def norm_token(text: str) -> str:
     return text.strip().rstrip(":").lower()
@@ -84,6 +86,24 @@ def find_label_match(words: list[dict], tokens: tuple[str, ...]) -> dict | None:
     return None
 
 
+def extract_admission_date(img: Image.Image, words: list[dict]) -> str:
+    """Extract the admission date from the top-right corner of the page."""
+    min_x = img.width * 0.60
+    max_y = img.height * 0.15
+    candidates = sorted(
+        (w for w in words if w["left"] >= min_x and w["cy"] <= max_y),
+        key=lambda w: (w["cy"], w["left"]),
+    )
+    for w in candidates:
+        match = DATE_RE.search(w["text"])
+        if match:
+            return match.group(0)
+
+    crop = img.crop((int(min_x), 0, img.width, int(max_y)))
+    match = DATE_RE.search(pytesseract.image_to_string(crop, config="--psm 6"))
+    return match.group(0) if match else ""
+
+
 def extract_fields(pdf_path: Path) -> list[tuple[str, str]]:
     img = render_last_page(pdf_path)
     words = ocr_words(img)
@@ -116,6 +136,7 @@ def extract_fields(pdf_path: Path) -> list[tuple[str, str]]:
         if output_label == "Email":
             value = re.sub(r"\s*@\s*", "@", value)
         results.append((output_label, value))
+    results.append(("Admission Date", extract_admission_date(img, words)))
     return results
 
 

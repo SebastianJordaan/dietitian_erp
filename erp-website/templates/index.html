@@ -24,6 +24,7 @@
             <th>ID Number</th>
             <th>Email</th>
             <th>Cell</th>
+            <th>Admission Date</th>
             <th>Status</th>
             <th>Medical Aid</th>
             <th>Med Aid No.</th>
@@ -47,6 +48,7 @@
               <td><input form="{{ form_id }}" name="IDnumber" value="{{ row['IDnumber'] or '' }}"></td>
               <td><input form="{{ form_id }}" class="wide" name="Email" value="{{ row['Email'] or '' }}"></td>
               <td><input form="{{ form_id }}" name="Cell" value="{{ row['Cell'] or '' }}"></td>
+              <td><input form="{{ form_id }}" name="AdmissionDate" value="{{ row['AdmissionDate'] or '' }}"></td>
               <td><input form="{{ form_id }}" class="short" name="Status" value="{{ row['Status'] or '' }}"></td>
               <td><input form="{{ form_id }}" class="wide" name="MedicalAid" value="{{ row['MedicalAid'] or '' }}"></td>
               <td><input form="{{ form_id }}" name="MedAidNumber" value="{{ row['MedAidNumber'] or '' }}"></td>
