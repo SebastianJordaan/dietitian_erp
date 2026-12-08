@@ -1,9 +1,10 @@
 #!/bin/sh
 set -eu
 
-INBOX_DIR="${INBOX_DIR:-/data/documents/inbox}"
+DOCS_DIR="${DOCS_DIR:-${INBOX_DIR:-/data/documents}}"
 STAGING_DIR="${STAGING_DIR:-/data/documents/.gdrive-staging}"
 STATE_FILE="${STATE_FILE:-/data/documents/.gdrive_synced_ids}"
+PENDING_RENAME_DIR="${PENDING_RENAME_DIR:-/data/documents/.gdrive_pending_renames}"
 SYNC_INTERVAL_SECONDS="${SYNC_INTERVAL_SECONDS:-30}"
 SA_FILE="${RCLONE_CONFIG_GDRIVE_SERVICE_ACCOUNT_FILE:-/config/service-account.json}"
 
@@ -16,24 +17,69 @@ if [ -z "${RCLONE_CONFIG_GDRIVE_ROOT_FOLDER_ID:-}" ]; then
     exit 1
 fi
 
-mkdir -p "$INBOX_DIR" "$STAGING_DIR" "$(dirname "$STATE_FILE")"
+mkdir -p "$DOCS_DIR" "$STAGING_DIR" "$PENDING_RENAME_DIR" "$(dirname "$STATE_FILE")"
 touch "$STATE_FILE"
 rm -f "$STAGING_DIR"/*
 
 STOP=0
 trap 'STOP=1' TERM INT
 
-unique_inbox_dest() {
+unique_dest() {
     name="$1"
     id="$2"
-    candidate="$INBOX_DIR/$name"
+    candidate="$DOCS_DIR/$name"
     if [ ! -e "$candidate" ]; then
         printf '%s' "$candidate"
         return
     fi
     stem="${name%.*}"
     ext="${name##*.}"
-    printf '%s/%s_%s.%s' "$INBOX_DIR" "$stem" "$id" "$ext"
+    printf '%s/%s_%s.%s' "$DOCS_DIR" "$stem" "$id" "$ext"
+}
+
+is_synced() {
+    tab=$(printf '\t')
+    grep -Eq "^${1}(${tab}|$)" "$STATE_FILE"
+}
+
+process_pending_renames() {
+    listing="$1"
+    for pending_file in "$PENDING_RENAME_DIR"/*; do
+        [ -f "$pending_file" ] || continue
+        case "$pending_file" in
+            *.tmp) continue ;;
+        esac
+
+        file_id=$(basename "$pending_file")
+        new_name=$(tr -d '\r\n' < "$pending_file")
+        if [ -z "$new_name" ]; then
+            rm -f "$pending_file"
+            continue
+        fi
+
+        current_line=$(printf '%s\n' "$listing" | grep -E "^${file_id};" | head -n 1 || true)
+        current_name="${current_line#*;}"
+        current_name="${current_name##*/}"
+
+        if [ -z "$current_line" ] || [ -z "$current_name" ]; then
+            echo "Pending rename skipped: $file_id no longer in Google Drive folder" >&2
+            rm -f "$pending_file"
+            continue
+        fi
+
+        if [ "$current_name" = "$new_name" ]; then
+            rm -f "$pending_file"
+            continue
+        fi
+
+        # shortcut: renames by filename via rclone moveto; upgrade to Drive API PATCH by file_id if duplicate source names occur
+        if rclone moveto "gdrive:$current_name" "gdrive:$new_name"; then
+            rm -f "$pending_file"
+            echo "Renamed online ($file_id): $current_name -> $new_name"
+        else
+            echo "Failed to rename online ($file_id): $current_name -> $new_name; will retry" >&2
+        fi
+    done
 }
 
 sync_once() {
@@ -42,6 +88,9 @@ sync_once() {
         return 0
     fi
 
+    process_pending_renames "$listing"
+
+    tab=$(printf '\t')
     printf '%s\n' "$listing" | while IFS= read -r line; do
         [ -n "$line" ] || continue
         file_id="${line%%;*}"
@@ -49,7 +98,7 @@ sync_once() {
         filename="${filename##*/}"
         [ -n "$file_id" ] && [ -n "$filename" ] || continue
 
-        if grep -Fxq "$file_id" "$STATE_FILE"; then
+        if is_synced "$file_id"; then
             continue
         fi
 
@@ -69,14 +118,16 @@ sync_once() {
             continue
         fi
 
-        dest=$(unique_inbox_dest "$filename" "$file_id")
+        dest=$(unique_dest "$filename" "$file_id")
+        # Refresh mtime so ocr/worker.py waits FILE_STABILITY_SECONDS while STATE_FILE is written.
+        touch "$staged_file"
         mv "$staged_file" "$dest"
-        printf '%s\n' "$file_id" >> "$STATE_FILE"
+        printf '%s%s%s\n' "$file_id" "$tab" "$(basename "$dest")" >> "$STATE_FILE"
         echo "Synced $filename ($file_id) -> $(basename "$dest")"
     done
 }
 
-echo "Syncing Google Drive folder $RCLONE_CONFIG_GDRIVE_ROOT_FOLDER_ID -> $INBOX_DIR every ${SYNC_INTERVAL_SECONDS}s"
+echo "Syncing Google Drive folder $RCLONE_CONFIG_GDRIVE_ROOT_FOLDER_ID -> $DOCS_DIR every ${SYNC_INTERVAL_SECONDS}s"
 while [ "$STOP" -eq 0 ]; do
     sync_once
     sleep "$SYNC_INTERVAL_SECONDS" &

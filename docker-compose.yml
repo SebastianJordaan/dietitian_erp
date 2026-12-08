@@ -10,6 +10,8 @@ services:
       DB_PATH: /data/database/database.db
       POPSCRIPTS_DIR: /app/popscripts
       OCR_WORK_DIR: /data/documents
+      STATE_FILE: /data/documents/.gdrive_synced_ids
+      PENDING_RENAME_DIR: /data/documents/.gdrive_pending_renames
       POLL_INTERVAL_SECONDS: "2.0"
       FILE_STABILITY_SECONDS: "2.0"
     volumes:
@@ -34,12 +36,13 @@ services:
       HOME: /tmp
       RCLONE_CONFIG: /dev/null
       RCLONE_CONFIG_GDRIVE_TYPE: drive
-      RCLONE_CONFIG_GDRIVE_SCOPE: drive.readonly
+      RCLONE_CONFIG_GDRIVE_SCOPE: drive
       RCLONE_CONFIG_GDRIVE_SERVICE_ACCOUNT_FILE: /config/service-account.json
       RCLONE_CONFIG_GDRIVE_ROOT_FOLDER_ID: ${GDRIVE_FOLDER_ID:?Set GDRIVE_FOLDER_ID in .env}
-      INBOX_DIR: /data/documents/inbox
+      DOCS_DIR: /data/documents
       STAGING_DIR: /data/documents/.gdrive-staging
       STATE_FILE: /data/documents/.gdrive_synced_ids
+      PENDING_RENAME_DIR: /data/documents/.gdrive_pending_renames
       SYNC_INTERVAL_SECONDS: ${GDRIVE_SYNC_INTERVAL_SECONDS:-30}
     volumes:
       - /home/sebastian/erp-data/documents:/data/documents
