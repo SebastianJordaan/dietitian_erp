@@ -103,11 +103,12 @@ def process_pdf(
     pending_rename_dir: Path | None = None,
 ) -> Path:
     fields = dict(extract_fields(pdf_path))
+    dest = processed_dest(docs_dir, fields.get("ID No.", ""))
     with closing(sqlite3.connect(db_path, timeout=30.0)) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
         with conn:
             cursor = conn.execute(
-                'INSERT INTO "Patient" ("FirstNames", "Surname", "IDnumber", "Email", "Cell", "AdmissionDate") VALUES (?, ?, ?, ?, ?, ?)',
+                'INSERT INTO "Patient" ("FirstNames", "Surname", "IDnumber", "Email", "Cell", "AdmissionDate", "DocumentFile") VALUES (?, ?, ?, ?, ?, ?, ?)',
                 (
                     fields.get("First Names", ""),
                     fields.get("Surname", ""),
@@ -115,6 +116,7 @@ def process_pdf(
                     fields.get("Email", ""),
                     fields.get("Cell", ""),
                     fields.get("Admission Date", ""),
+                    dest.name,
                 ),
             )
             patient_id = cursor.lastrowid
@@ -128,7 +130,6 @@ def process_pdf(
                     patient_id,
                 ),
             )
-    dest = processed_dest(docs_dir, fields.get("ID No.", ""))
     shutil.move(str(pdf_path), str(dest))
     queue_online_rename(pending_rename_dir, find_synced_file_id(state_file, pdf_path.name), dest.name)
     print(f"Processed {pdf_path.name} -> {dest.name}", flush=True)

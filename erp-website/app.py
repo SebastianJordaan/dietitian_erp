@@ -3,13 +3,17 @@ import os
 import sqlite3
 from pathlib import Path
 
-from flask import Flask, abort, redirect, render_template, request, url_for
+from flask import Flask, abort, redirect, render_template, request, send_from_directory, url_for
 
 app = Flask(__name__)
 
 
 def get_db_path() -> Path:
     return Path(os.environ.get("DB_PATH", "/data/database/database.db"))
+
+
+def get_docs_dir() -> Path:
+    return Path(os.environ.get("DOCS_DIR", "/data/documents"))
 
 
 def open_db() -> sqlite3.Connection:
@@ -41,6 +45,7 @@ def index():
                     p."Cell",
                     p."AdmissionDate",
                     p."Status",
+                    p."DocumentFile",
                     m.rowid AS "medical_aid_rowid",
                     m."MedicalAid",
                     m."MedAidNumber",
@@ -200,3 +205,23 @@ def update_session(patient_id: int, session_rowid: int):
             if cur.rowcount == 0:
                 abort(404)
     return redirect(url_for("patient_sessions", patient_id=patient_id, saved=session_rowid))
+
+
+@app.get("/patient/<int:patient_id>/pdf")
+def patient_pdf(patient_id: int):
+    with closing(open_db()) as conn:
+        row = conn.execute(
+            'SELECT "DocumentFile" FROM "Patient" WHERE "ID" = ?',
+            (patient_id,),
+        ).fetchone()
+    if row is None or not row["DocumentFile"]:
+        abort(404)
+
+    filename = Path(row["DocumentFile"]).name
+    if filename != row["DocumentFile"]:
+        abort(404)
+
+    docs_dir = get_docs_dir().resolve()
+    if not (docs_dir / filename).is_file():
+        abort(404)
+    return send_from_directory(docs_dir, filename, mimetype="application/pdf", as_attachment=False)

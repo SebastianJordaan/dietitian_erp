@@ -8,8 +8,10 @@ services:
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
       DB_PATH: /data/database/database.db
+      DOCS_DIR: /data/documents
     volumes:
       - /home/sebastian/erp-data/database:/data/database
+      - /home/sebastian/erp-data/documents:/data/documents:ro
     ports:
       - "8000:8000"
     healthcheck:

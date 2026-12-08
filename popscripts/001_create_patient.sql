@@ -6,5 +6,6 @@ CREATE TABLE IF NOT EXISTS "Patient" (
     "Email" TEXT,
     "Cell" TEXT,
     "AdmissionDate" TEXT,
-    "Status" TEXT NOT NULL DEFAULT 'New'
+    "Status" TEXT NOT NULL DEFAULT 'New',
+    "DocumentFile" TEXT
 );

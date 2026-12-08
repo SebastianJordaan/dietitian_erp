@@ -58,6 +58,9 @@
                 <div class="actions">
                   <button class="btn" type="submit" form="{{ form_id }}">Save</button>
                   <a class="btn secondary" href="{{ url_for('patient_sessions', patient_id=row['ID']) }}">Sessions</a>
+                  {% if row['DocumentFile'] %}
+                    <a class="btn secondary" href="{{ url_for('patient_pdf', patient_id=row['ID']) }}" target="_blank" rel="noopener noreferrer">View PDF</a>
+                  {% endif %}
                 </div>
               </td>
             </tr>
