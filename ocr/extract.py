@@ -1,3 +1,4 @@
+from difflib import SequenceMatcher
 import re
 import sys
 from pathlib import Path
@@ -20,19 +21,35 @@ FIELDS = [
 ]
 
 DATE_RE = re.compile(r"\b(?:\d{2}[/-]\d{2}[/-]\d{4}|\d{4}[/-]\d{2}[/-]\d{2})\b")
+OCR_CHAR_FIXES = str.maketrans({"0": "o", "1": "i", "|": "i", "!": "i", "5": "s"})
 
 
 def norm_token(text: str) -> str:
     return text.strip().rstrip(":").lower()
 
 
-def render_last_page(pdf_path: Path, dpi: int = 300) -> Image.Image:
-    with pymupdf.open(pdf_path) as doc:
-        if len(doc) == 0:
-            raise ValueError(f"PDF has no pages: {pdf_path}")
-        pix = doc[-1].get_pixmap(matrix=pymupdf.Matrix(dpi / 72, dpi / 72), alpha=False)
+def render_page(page: pymupdf.Page, dpi: int = 300) -> Image.Image:
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(dpi / 72, dpi / 72), alpha=False)
     img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
     return ImageOps.autocontrast(img.convert("L"))
+
+
+def is_admission_form_text(text: str) -> bool:
+    """Detect an ADMISSION FORM header despite wide letter spacing or minor OCR noise."""
+    for candidate in (*text.splitlines(), text):
+        cleaned = re.sub(r"[^a-z0-9]", "", candidate.lower().translate(OCR_CHAR_FIXES))
+        if "admissionform" in cleaned:
+            return True
+        pos = 0
+        while (pos := cleaned.find("form", pos)) != -1:
+            for start in range(max(0, pos - 12), max(0, pos - 1)):
+                if (
+                    cleaned[start : start + 2] == "ad"
+                    and SequenceMatcher(None, cleaned[start:pos], "admission").ratio() >= 0.65
+                ):
+                    return True
+            pos += 4
+    return False
 
 
 def ocr_words(img: Image.Image) -> list[dict]:
@@ -104,9 +121,36 @@ def extract_admission_date(img: Image.Image, words: list[dict]) -> str:
     return match.group(0) if match else ""
 
 
+def find_admission_form(pdf_path: Path) -> tuple[Image.Image, list[dict]]:
+    """Find the ADMISSION FORM page in the PDF and return its image and OCR words."""
+    with pymupdf.open(pdf_path) as doc:
+        if len(doc) == 0:
+            raise ValueError(f"PDF has no pages: {pdf_path}")
+
+        pages: list[Image.Image] = []
+        for page in doc:
+            img = render_page(page)
+            header = img.crop((0, 0, img.width, int(img.height * 0.35)))
+            if is_admission_form_text(pytesseract.image_to_string(header, config="--psm 6")):
+                return img, ocr_words(img)
+            pages.append(img)
+
+    # Fallback when the header wasn't matched in the top 35% (e.g. shifted or cropped scan).
+    best_page: tuple[int, Image.Image, list[dict]] | None = None
+    for img in pages:
+        words = ocr_words(img)
+        if is_admission_form_text(" ".join(w["text"] for w in words)):
+            return img, words
+        score = sum(1 for _, tokens, _, _ in FIELDS if find_label_match(words, tokens))
+        if best_page is None or score >= best_page[0]:
+            best_page = (score, img, words)
+
+    assert best_page is not None
+    return best_page[1], best_page[2]
+
+
 def extract_fields(pdf_path: Path) -> list[tuple[str, str]]:
-    img = render_last_page(pdf_path)
-    words = ocr_words(img)
+    img, words = find_admission_form(pdf_path)
     page_w = img.width
 
     results = []
