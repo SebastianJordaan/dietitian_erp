@@ -44,12 +44,12 @@ def is_processed_filename(filename: str) -> bool:
     return PROCESSED_NAME_RE.match(filename) is not None
 
 
-def processed_dest(docs_dir: Path, id_number: str, now: datetime | None = None) -> Path:
-    """Build `<ID>_<YYYYMMDD><NNN>.pdf` (or `<YYYYMMDD><NNN>.pdf` if ID is empty)."""
+def processed_dest(docs_dir: Path, first_names: str, now: datetime | None = None) -> Path:
+    """Build `<FirstNames>_<YYYYMMDD><NNN>.pdf` (or `<YYYYMMDD><NNN>.pdf` if empty)."""
     docs_dir.mkdir(parents=True, exist_ok=True)
-    clean_id = re.sub(r"[^A-Za-z0-9-]+", "", id_number)
+    clean_name = re.sub(r"[^A-Za-z0-9-]+", "", first_names)
     date_str = (now or datetime.now()).strftime("%Y%m%d")
-    prefix = f"{clean_id}_{date_str}" if clean_id else date_str
+    prefix = f"{clean_name}_{date_str}" if clean_name else date_str
     seq_re = re.compile(rf"^{re.escape(prefix)}(\d+)\.pdf$", re.IGNORECASE)
 
     max_seq = 0
@@ -103,7 +103,7 @@ def process_pdf(
     pending_rename_dir: Path | None = None,
 ) -> Path:
     fields = dict(extract_fields(pdf_path))
-    dest = processed_dest(docs_dir, fields.get("ID No.", ""))
+    dest = processed_dest(docs_dir, fields.get("First Names", ""))
     with closing(sqlite3.connect(db_path, timeout=30.0)) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
         with conn:
