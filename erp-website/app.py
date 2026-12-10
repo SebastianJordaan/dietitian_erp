@@ -148,6 +148,7 @@ def patient_sessions(patient_id: int):
         sessions=sessions,
         default_medical_aid=default_medical_aid,
         saved=request.args.get("saved"),
+        deleted=request.args.get("deleted"),
     )
 
 
@@ -205,6 +206,19 @@ def update_session(patient_id: int, session_rowid: int):
             if cur.rowcount == 0:
                 abort(404)
     return redirect(url_for("patient_sessions", patient_id=patient_id, saved=session_rowid))
+
+
+@app.post("/patient/<int:patient_id>/sessions/<int:session_rowid>/delete")
+def delete_session(patient_id: int, session_rowid: int):
+    with closing(open_db()) as conn:
+        with conn:
+            cur = conn.execute(
+                'DELETE FROM "SessionInfo" WHERE rowid = ? AND "PatientID" = ?',
+                (session_rowid, patient_id),
+            )
+            if cur.rowcount == 0:
+                abort(404)
+    return redirect(url_for("patient_sessions", patient_id=patient_id, deleted=session_rowid))
 
 
 @app.get("/patient/<int:patient_id>/pdf")

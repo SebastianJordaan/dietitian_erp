@@ -10,6 +10,8 @@
     <div class="notice">
       {% if saved == "new" %}Created new SessionInfo entry.{% else %}Saved SessionInfo #{{ saved }}.{% endif %}
     </div>
+  {% elif deleted %}
+    <div class="notice">Deleted SessionInfo #{{ deleted }}.</div>
   {% endif %}
 
   <div class="table-wrap">
@@ -57,7 +59,14 @@
             <td><input form="{{ form_id }}" name="Codes" value="{{ s['Codes'] or '' }}"></td>
             <td><input form="{{ form_id }}" type="date" name="SessionDate" value="{{ s['SessionDate'] or '' }}"></td>
             <td><input form="{{ form_id }}" class="short" name="SessionCode" value="{{ s['SessionCode'] or '' }}"></td>
-            <td><button class="btn" type="submit" form="{{ form_id }}">Save</button></td>
+            <td>
+              <div class="actions">
+                <button class="btn" type="submit" form="{{ form_id }}">Save</button>
+                <form method="post" action="{{ url_for('delete_session', patient_id=patient['ID'], session_rowid=s['rowid']) }}" onsubmit="return confirm('Delete SessionInfo #{{ s['rowid'] }}?');">
+                  <button class="btn danger" type="submit">Delete</button>
+                </form>
+              </div>
+            </td>
           </tr>
         {% endfor %}
       </tbody>
