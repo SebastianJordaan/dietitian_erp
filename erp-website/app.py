@@ -6,6 +6,12 @@ from pathlib import Path
 from flask import Flask, abort, redirect, render_template, request, send_from_directory, url_for
 
 app = Flask(__name__)
+VALID_STATUSES = ("New", "Completed")
+
+
+def normalize_status(value: str | None) -> str:
+    cleaned = (value or "").strip()
+    return cleaned if cleaned in VALID_STATUSES else "New"
 
 
 def get_db_path() -> Path:
@@ -30,8 +36,9 @@ def health():
 
 @app.get("/")
 def index():
+    status_filter = normalize_status(request.args.get("status"))
     if not get_db_path().is_file():
-        return render_template("index.html", rows=[], saved=request.args.get("saved"), error=None)
+        return render_template("index.html", rows=[], status_filter=status_filter, saved=request.args.get("saved"), error=None)
     try:
         with closing(open_db()) as conn:
             rows = conn.execute(
@@ -53,13 +60,15 @@ def index():
                     m."ICDCodes"
                 FROM "Patient" p
                 LEFT JOIN "MedicalAid" m ON m."PatientID" = p."ID"
+                WHERE p."Status" = ?
                 ORDER BY p."ID", m.rowid
-                '''
+                ''',
+                (status_filter,),
             ).fetchall()
     except sqlite3.Error as exc:
         app.logger.exception("Database query failed on /")
-        return render_template("index.html", rows=[], saved=None, error=str(exc))
-    return render_template("index.html", rows=rows, saved=request.args.get("saved"), error=None)
+        return render_template("index.html", rows=[], status_filter=status_filter, saved=None, error=str(exc))
+    return render_template("index.html", rows=rows, status_filter=status_filter, saved=request.args.get("saved"), error=None)
 
 
 @app.post("/patient/<int:patient_id>/update")
@@ -88,7 +97,7 @@ def update_patient(patient_id: int):
                     form.get("Email", "").strip(),
                     form.get("Cell", "").strip(),
                     form.get("AdmissionDate", "").strip(),
-                    form.get("Status", "").strip() or "New",
+                    normalize_status(form.get("Status")),
                     patient_id,
                 ),
             )
@@ -113,7 +122,7 @@ def update_patient(patient_id: int):
                     (*med_values, patient_id),
                 )
 
-    return redirect(url_for("index", saved=patient_id))
+    return redirect(url_for("index", saved=patient_id, status=normalize_status(form.get("view_status"))))
 
 
 @app.get("/patient/<int:patient_id>/sessions")

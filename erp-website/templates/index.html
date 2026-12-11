@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Patients & Medical Aid{% endblock %}
 {% block content %}
+  {% set other_status = "Completed" if status_filter == "New" else "New" %}
   <div class="toolbar">
-    <h1>Patients &amp; Linked Medical Aid</h1>
+    <h1>Patients &amp; Linked Medical Aid — {{ status_filter }}</h1>
+    <a class="btn secondary" href="{{ url_for('index', status=other_status) }}">Show {{ other_status }}</a>
   </div>
 
   {% if error %}
@@ -41,6 +43,7 @@
                 #{{ row["ID"] }}
                 <form id="{{ form_id }}" method="post" action="{{ url_for('update_patient', patient_id=row['ID']) }}">
                   <input type="hidden" name="medical_aid_rowid" value="{{ row['medical_aid_rowid'] or '' }}">
+                  <input type="hidden" name="view_status" value="{{ status_filter }}">
                 </form>
               </td>
               <td><input form="{{ form_id }}" name="FirstNames" value="{{ row['FirstNames'] or '' }}"></td>
@@ -49,7 +52,12 @@
               <td><input form="{{ form_id }}" class="wide" name="Email" value="{{ row['Email'] or '' }}"></td>
               <td><input form="{{ form_id }}" name="Cell" value="{{ row['Cell'] or '' }}"></td>
               <td><input form="{{ form_id }}" name="AdmissionDate" value="{{ row['AdmissionDate'] or '' }}"></td>
-              <td><input form="{{ form_id }}" class="short" name="Status" value="{{ row['Status'] or '' }}"></td>
+              <td>
+                <select form="{{ form_id }}" class="short" name="Status">
+                  <option value="New" {% if (row['Status'] or 'New') == 'New' %}selected{% endif %}>New</option>
+                  <option value="Completed" {% if row['Status'] == 'Completed' %}selected{% endif %}>Completed</option>
+                </select>
+              </td>
               <td><input form="{{ form_id }}" class="wide" name="MedicalAid" value="{{ row['MedicalAid'] or '' }}"></td>
               <td><input form="{{ form_id }}" name="MedAidNumber" value="{{ row['MedAidNumber'] or '' }}"></td>
               <td><input form="{{ form_id }}" name="AuthNumber" value="{{ row['AuthNumber'] or '' }}"></td>
@@ -68,7 +76,7 @@
         </tbody>
       </table>
     {% else %}
-      <p class="empty">No patient records found.</p>
+      <p class="empty">No {{ status_filter }} patient records found.</p>
     {% endif %}
   </div>
 {% endblock %}
