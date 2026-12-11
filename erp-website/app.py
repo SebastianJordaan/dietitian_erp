@@ -1,4 +1,5 @@
 from contextlib import closing
+from datetime import date, datetime
 import os
 import sqlite3
 from pathlib import Path
@@ -7,11 +8,27 @@ from flask import Flask, abort, redirect, render_template, request, send_from_di
 
 app = Flask(__name__)
 VALID_STATUSES = ("New", "Completed")
+DATE_FORMATS = ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%Y/%m/%d")
 
 
 def normalize_status(value: str | None) -> str:
     cleaned = (value or "").strip()
     return cleaned if cleaned in VALID_STATUSES else "New"
+
+
+def parse_admission_date(value: str | None) -> date | None:
+    text = (value or "").strip()
+    for fmt in DATE_FORMATS:
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def admission_sort_key(row: sqlite3.Row) -> tuple[int, int, int, int]:
+    parsed = parse_admission_date(row["AdmissionDate"])
+    return (0 if parsed else 1, -parsed.toordinal() if parsed else 0, row["ID"], row["medical_aid_rowid"] or 0)
 
 
 def get_db_path() -> Path:
@@ -68,6 +85,7 @@ def index():
     except sqlite3.Error as exc:
         app.logger.exception("Database query failed on /")
         return render_template("index.html", rows=[], status_filter=status_filter, saved=None, error=str(exc))
+    rows.sort(key=admission_sort_key)
     return render_template("index.html", rows=rows, status_filter=status_filter, saved=request.args.get("saved"), error=None)
 
 

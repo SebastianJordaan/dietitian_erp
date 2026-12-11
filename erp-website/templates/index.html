@@ -20,13 +20,13 @@
       <table>
         <thead>
           <tr>
+            <th>Admission Date</th>
             <th>ID</th>
             <th>First Names</th>
             <th>Surname</th>
             <th>ID Number</th>
             <th>Email</th>
             <th>Cell</th>
-            <th>Admission Date</th>
             <th>Status</th>
             <th>Medical Aid</th>
             <th>Med Aid No.</th>
@@ -39,6 +39,7 @@
           {% for row in rows %}
             {% set form_id = "patient-form-" ~ row["ID"] ~ "-" ~ (row["medical_aid_rowid"] or 0) %}
             <tr>
+              <td><input form="{{ form_id }}" name="AdmissionDate" value="{{ row['AdmissionDate'] or '' }}"></td>
               <td>
                 #{{ row["ID"] }}
                 <form id="{{ form_id }}" method="post" action="{{ url_for('update_patient', patient_id=row['ID']) }}">
@@ -51,7 +52,6 @@
               <td><input form="{{ form_id }}" name="IDnumber" value="{{ row['IDnumber'] or '' }}"></td>
               <td><input form="{{ form_id }}" class="wide" name="Email" value="{{ row['Email'] or '' }}"></td>
               <td><input form="{{ form_id }}" name="Cell" value="{{ row['Cell'] or '' }}"></td>
-              <td><input form="{{ form_id }}" name="AdmissionDate" value="{{ row['AdmissionDate'] or '' }}"></td>
               <td>
                 <select form="{{ form_id }}" class="short" name="Status">
                   <option value="New" {% if (row['Status'] or 'New') == 'New' %}selected{% endif %}>New</option>
