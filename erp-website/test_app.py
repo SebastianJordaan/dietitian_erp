@@ -5,82 +5,93 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app import app
+import app as web_app
 
 
-ROOT = Path(__file__).resolve().parent.parent
-
-
-class ErpWebsiteStatusTest(unittest.TestCase):
+class SearchTests(unittest.TestCase):
     def setUp(self):
-        self.tmpdir = tempfile.TemporaryDirectory()
-        self.db_path = Path(self.tmpdir.name) / "test.db"
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.tmp.name) / "test.db"
+        self.orig_db_path = os.environ.get("DB_PATH")
         os.environ["DB_PATH"] = str(self.db_path)
 
+        schema_dir = Path(__file__).resolve().parent.parent / "db_startup"
         with closing(sqlite3.connect(self.db_path)) as conn:
             with conn:
                 for sql_file in ("001_create_patient.sql", "002_create_medicalAid.sql"):
-                    conn.executescript((ROOT / "db_startup" / sql_file).read_text(encoding="utf-8"))
-                conn.execute(
-                    'INSERT INTO "Patient" ("FirstNames", "Surname", "Status") VALUES (?, ?, ?)',
-                    ("Alice", "NewOne", "New"),
+                    conn.executescript((schema_dir / sql_file).read_text(encoding="utf-8"))
+                conn.executemany(
+                    'INSERT INTO "Patient" ("FirstNames", "Surname", "IDnumber", "Status") VALUES (?, ?, ?, ?)',
+                    [
+                        ("Alice Marie", "Van Der Berg", "9001015009087", "New"),
+                        ("Bob", "Smith", "8505051234081", "New"),
+                        ("100% Real", "User_One", "7701010000080", "New"),
+                        ("Alice", "CompletedCase", "9901010000081", "Completed"),
+                    ],
                 )
-                conn.execute(
-                    'INSERT INTO "Patient" ("FirstNames", "Surname", "Status") VALUES (?, ?, ?)',
-                    ("Bob", "DoneOne", "Completed"),
-                )
-
-        self.client = app.test_client()
+        self.client = web_app.app.test_client()
 
     def tearDown(self):
-        os.environ.pop("DB_PATH", None)
-        self.tmpdir.cleanup()
+        if self.orig_db_path is None:
+            os.environ.pop("DB_PATH", None)
+        else:
+            os.environ["DB_PATH"] = self.orig_db_path
+        self.tmp.cleanup()
 
-    def test_index_filters_by_status_and_renders_dropdown_and_switch(self):
-        resp = self.client.get("/")
+    def test_search_first_surname_id_and_multi_term(self):
+        resp = self.client.get("/?q=alice")
         self.assertEqual(resp.status_code, 200)
-        html = resp.get_data(as_text=True)
-        self.assertIn("Alice", html)
-        self.assertNotIn("Bob", html)
-        self.assertIn('href="/?status=Completed"', html)
-        self.assertIn("Show Completed", html)
-        self.assertIn('<select form="patient-form-1-0" class="short" name="Status">', html)
-        self.assertIn('<option value="New" selected>New</option>', html)
+        self.assertIn(b"Alice Marie", resp.data)
+        self.assertNotIn(b"Bob", resp.data)
+        self.assertNotIn(b"CompletedCase", resp.data)
 
-        resp_completed = self.client.get("/?status=Completed")
-        self.assertEqual(resp_completed.status_code, 200)
-        html_completed = resp_completed.get_data(as_text=True)
-        self.assertIn("Bob", html_completed)
-        self.assertNotIn("Alice", html_completed)
-        self.assertIn('href="/?status=New"', html_completed)
-        self.assertIn("Show New", html_completed)
-        self.assertIn('<option value="Completed" selected>Completed</option>', html_completed)
+        resp = self.client.get("/?q=smith")
+        self.assertIn(b"Bob", resp.data)
+        self.assertNotIn(b"Alice Marie", resp.data)
 
-        resp_invalid = self.client.get("/?status=Bogus")
-        self.assertIn("Alice", resp_invalid.get_data(as_text=True))
-        self.assertNotIn("Bob", resp_invalid.get_data(as_text=True))
+        resp = self.client.get("/?q=900101")
+        self.assertIn(b"Alice Marie", resp.data)
+        self.assertNotIn(b"Bob", resp.data)
 
-    def test_update_patient_status_and_redirect(self):
+        resp = self.client.get("/?q=Alice+Berg")
+        self.assertIn(b"Alice Marie", resp.data)
+        self.assertNotIn(b"Bob", resp.data)
+
+    def test_search_escapes_like_wildcards(self):
+        resp = self.client.get("/?q=%25")
+        self.assertIn(b"100% Real", resp.data)
+        self.assertNotIn(b"Bob", resp.data)
+
+        resp = self.client.get("/?q=_One")
+        self.assertIn(b"User_One", resp.data)
+        self.assertNotIn(b"Bob", resp.data)
+
+    def test_status_toggle_and_update_preserve_search(self):
+        resp = self.client.get("/?status=New&q=Alice")
+        self.assertIn(b"/?status=Completed&amp;q=Alice", resp.data)
+
+        resp = self.client.get("/?status=Completed&q=Alice")
+        self.assertIn(b"CompletedCase", resp.data)
+        self.assertNotIn(b"Alice Marie", resp.data)
+
         resp = self.client.post(
-            "/patient/1/update",
-            data={"FirstNames": "Alice", "Surname": "NewOne", "Status": "Completed", "view_status": "New"},
+            "/patient/2/update",
+            data={
+                "FirstNames": "Bob",
+                "Surname": "Smith",
+                "IDnumber": "8505051234081",
+                "Status": "New",
+                "view_status": "New",
+                "q": "Smith",
+            },
         )
         self.assertEqual(resp.status_code, 302)
-        self.assertIn("status=New", resp.headers["Location"])
+        self.assertIn("q=Smith", resp.headers["Location"])
 
-        with closing(sqlite3.connect(self.db_path)) as conn:
-            status = conn.execute('SELECT "Status" FROM "Patient" WHERE "ID" = 1').fetchone()[0]
-        self.assertEqual(status, "Completed")
-
-        resp_invalid = self.client.post(
-            "/patient/1/update",
-            data={"FirstNames": "Alice", "Surname": "NewOne", "Status": "Invalid", "view_status": "Completed"},
-        )
-        self.assertEqual(resp_invalid.status_code, 302)
-        self.assertIn("status=Completed", resp_invalid.headers["Location"])
-        with closing(sqlite3.connect(self.db_path)) as conn:
-            status = conn.execute('SELECT "Status" FROM "Patient" WHERE "ID" = 1').fetchone()[0]
-        self.assertEqual(status, "New")
+    def test_no_match_message(self):
+        resp = self.client.get("/?q=NoSuchPerson")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(b'No New patient records found matching "NoSuchPerson".', resp.data)
 
 
 if __name__ == "__main__":

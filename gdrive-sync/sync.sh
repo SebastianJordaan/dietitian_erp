@@ -5,7 +5,7 @@ DOCS_DIR="${DOCS_DIR:-${INBOX_DIR:-/data/documents}}"
 STAGING_DIR="${STAGING_DIR:-/data/documents/.gdrive-staging}"
 STATE_FILE="${STATE_FILE:-/data/documents/.gdrive_synced_ids}"
 PENDING_RENAME_DIR="${PENDING_RENAME_DIR:-/data/documents/.gdrive_pending_renames}"
-SYNC_INTERVAL_SECONDS="${SYNC_INTERVAL_SECONDS:-30}"
+SYNC_INTERVAL_SECONDS="${SYNC_INTERVAL_SECONDS:-600}"
 SA_FILE="${RCLONE_CONFIG_GDRIVE_SERVICE_ACCOUNT_FILE:-/config/service-account.json}"
 
 if [ ! -r "$SA_FILE" ]; then
