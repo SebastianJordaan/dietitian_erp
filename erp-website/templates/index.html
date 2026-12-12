@@ -4,7 +4,17 @@
   {% set other_status = "Completed" if status_filter == "New" else "New" %}
   <div class="toolbar">
     <h1>Patients &amp; Linked Medical Aid — {{ status_filter }}</h1>
-    <a class="btn secondary" href="{{ url_for('index', status=other_status) }}">Show {{ other_status }}</a>
+    <div class="actions">
+      <form class="search-form" method="get" action="{{ url_for('index') }}">
+        <input type="hidden" name="status" value="{{ status_filter }}">
+        <input type="search" name="q" value="{{ search_query }}" placeholder="Search First Names, Surname, ID Number" aria-label="Search patients by First Names, Surname, or ID Number">
+        <button class="btn" type="submit">Search</button>
+        {% if search_query %}
+          <a class="btn secondary" href="{{ url_for('index', status=status_filter) }}">Clear</a>
+        {% endif %}
+      </form>
+      <a class="btn secondary" href="{{ url_for('index', status=other_status, q=search_query or None) }}">Show {{ other_status }}</a>
+    </div>
   </div>
 
   {% if error %}
@@ -45,6 +55,7 @@
                 <form id="{{ form_id }}" method="post" action="{{ url_for('update_patient', patient_id=row['ID']) }}">
                   <input type="hidden" name="medical_aid_rowid" value="{{ row['medical_aid_rowid'] or '' }}">
                   <input type="hidden" name="view_status" value="{{ status_filter }}">
+                  <input type="hidden" name="q" value="{{ search_query }}">
                 </form>
               </td>
               <td><input form="{{ form_id }}" name="FirstNames" value="{{ row['FirstNames'] or '' }}"></td>
@@ -76,7 +87,7 @@
         </tbody>
       </table>
     {% else %}
-      <p class="empty">No {{ status_filter }} patient records found.</p>
+      <p class="empty">No {{ status_filter }} patient records found{% if search_query %} matching "{{ search_query }}"{% endif %}.</p>
     {% endif %}
   </div>
 {% endblock %}

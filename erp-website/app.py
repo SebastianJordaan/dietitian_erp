@@ -46,6 +46,17 @@ def open_db() -> sqlite3.Connection:
     return conn
 
 
+def build_search_clause(query: str) -> tuple[str, list[str]]:
+    clauses: list[str] = []
+    params: list[str] = []
+    for term in query.split():
+        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        clauses.append('(p."FirstNames" LIKE ? ESCAPE \'\\\' OR p."Surname" LIKE ? ESCAPE \'\\\' OR p."IDnumber" LIKE ? ESCAPE \'\\\')')
+        params.extend((pattern, pattern, pattern))
+    return (" AND " + " AND ".join(clauses), params) if clauses else ("", [])
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}, 200
@@ -54,12 +65,14 @@ def health():
 @app.get("/")
 def index():
     status_filter = normalize_status(request.args.get("status"))
+    search_query = request.args.get("q", "").strip()
     if not get_db_path().is_file():
-        return render_template("index.html", rows=[], status_filter=status_filter, saved=request.args.get("saved"), error=None)
+        return render_template("index.html", rows=[], status_filter=status_filter, search_query=search_query, saved=request.args.get("saved"), error=None)
+    search_sql, search_params = build_search_clause(search_query)
     try:
         with closing(open_db()) as conn:
             rows = conn.execute(
-                '''
+                f'''
                 SELECT
                     p."ID",
                     p."FirstNames",
@@ -77,16 +90,16 @@ def index():
                     m."ICDCodes"
                 FROM "Patient" p
                 LEFT JOIN "MedicalAid" m ON m."PatientID" = p."ID"
-                WHERE p."Status" = ?
+                WHERE p."Status" = ?{search_sql}
                 ORDER BY p."ID", m.rowid
                 ''',
-                (status_filter,),
+                (status_filter, *search_params),
             ).fetchall()
     except sqlite3.Error as exc:
         app.logger.exception("Database query failed on /")
-        return render_template("index.html", rows=[], status_filter=status_filter, saved=None, error=str(exc))
+        return render_template("index.html", rows=[], status_filter=status_filter, search_query=search_query, saved=None, error=str(exc))
     rows.sort(key=admission_sort_key)
-    return render_template("index.html", rows=rows, status_filter=status_filter, saved=request.args.get("saved"), error=None)
+    return render_template("index.html", rows=rows, status_filter=status_filter, search_query=search_query, saved=request.args.get("saved"), error=None)
 
 
 @app.post("/patient/<int:patient_id>/update")
@@ -140,7 +153,7 @@ def update_patient(patient_id: int):
                     (*med_values, patient_id),
                 )
 
-    return redirect(url_for("index", saved=patient_id, status=normalize_status(form.get("view_status"))))
+    return redirect(url_for("index", saved=patient_id, status=normalize_status(form.get("view_status")), q=form.get("q", "").strip() or None))
 
 
 @app.get("/patient/<int:patient_id>/sessions")
