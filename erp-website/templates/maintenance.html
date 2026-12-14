@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Maintenance - Dropdown Options{% endblock %}
+{% block content %}
+  <div class="toolbar">
+    <h1>Dropdown Maintenance</h1>
+    <a class="btn secondary" href="{{ url_for('index') }}">Back to Patients</a>
+  </div>
+
+  {% if error %}
+    <div class="error">{{ error }}</div>
+  {% elif saved %}
+    <div class="notice">Saved dropdown option.</div>
+  {% elif deleted %}
+    <div class="notice">Deleted dropdown option.</div>
+  {% endif %}
+
+  <div class="grid">
+    {% for col in columns %}
+      <div class="card">
+        <h2>{{ col }}</h2>
+        <form class="row-form" method="post" action="{{ url_for('add_dropdown_option') }}">
+          <input type="hidden" name="ColumnName" value="{{ col }}">
+          <input name="Value" placeholder="New {{ col }} value" required>
+          <button class="btn" type="submit">Add</button>
+        </form>
+
+        {% for opt in dropdown_options[col] %}
+          <div class="row-form">
+            <form class="actions" style="flex: 1;" method="post" action="{{ url_for('update_dropdown_option', option_id=opt['ID']) }}">
+              <input name="Value" value="{{ opt['Value'] }}" required>
+              <button class="btn secondary" type="submit">Save</button>
+            </form>
+            <form method="post" action="{{ url_for('delete_dropdown_option', option_id=opt['ID']) }}">
+              <button class="btn danger" type="submit">Delete</button>
+            </form>
+          </div>
+        {% else %}
+          <p class="empty" style="padding: 0.4rem 0 0;">No options yet.</p>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </div>
+{% endblock %}

@@ -14,6 +14,7 @@
         {% endif %}
       </form>
       <a class="btn secondary" href="{{ url_for('index', status=other_status, q=search_query or None) }}">Show {{ other_status }}</a>
+      <a class="btn secondary" href="{{ url_for('maintenance') }}">Maintenance</a>
     </div>
   </div>
 

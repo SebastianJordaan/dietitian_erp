@@ -9,6 +9,15 @@ from flask import Flask, abort, redirect, render_template, request, send_from_di
 app = Flask(__name__)
 VALID_STATUSES = ("New", "Completed")
 DATE_FORMATS = ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%Y/%m/%d")
+DROPDOWN_COLUMNS = ("InFacility", "FacilityName", "ReferringDr", "Codes", "SessionCode")
+DROPDOWN_TABLE_SQL = '''
+CREATE TABLE IF NOT EXISTS "DropDownOption" (
+    "ID" INTEGER PRIMARY KEY AUTOINCREMENT,
+    "ColumnName" TEXT NOT NULL,
+    "Value" TEXT NOT NULL,
+    UNIQUE("ColumnName", "Value")
+)
+'''
 
 
 def normalize_status(value: str | None) -> str:
@@ -44,6 +53,37 @@ def open_db() -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+
+def ensure_dropdown_table(conn: sqlite3.Connection) -> None:
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'DropDownOption'").fetchone() is None:
+        with conn:
+            conn.execute(DROPDOWN_TABLE_SQL)
+
+
+def load_dropdown_options(conn: sqlite3.Connection) -> dict[str, list[sqlite3.Row]]:
+    ensure_dropdown_table(conn)
+    grouped: dict[str, list[sqlite3.Row]] = {col: [] for col in DROPDOWN_COLUMNS}
+    for row in conn.execute('SELECT "ID", "ColumnName", "Value" FROM "DropDownOption" ORDER BY "Value" COLLATE NOCASE, "ID"'):
+        if row["ColumnName"] in grouped:
+            grouped[row["ColumnName"]].append(row)
+    return grouped
+
+
+def normalize_codes(value: str | None) -> str:
+    return ",".join(part.strip() for part in (value or "").split(",") if part.strip())
+
+
+def session_form_values(form) -> tuple[str, str, str, str, str, str, str]:
+    return (
+        form.get("InFacility", "").strip(),
+        form.get("FacilityName", "").strip(),
+        form.get("ReferringDr", "").strip(),
+        form.get("MedicalAid", "").strip(),
+        normalize_codes(form.get("Codes")),
+        form.get("SessionDate", "").strip(),
+        form.get("SessionCode", "").strip(),
+    )
 
 
 def build_search_clause(query: str) -> tuple[str, list[str]]:
@@ -180,12 +220,14 @@ def patient_sessions(patient_id: int):
             ''',
             (patient_id,),
         ).fetchall()
+        dropdown_options = load_dropdown_options(conn)
 
     default_medical_aid = med_aid["MedicalAid"] if med_aid else ""
     return render_template(
         "sessions.html",
         patient=patient,
         sessions=sessions,
+        dropdown_options=dropdown_options,
         default_medical_aid=default_medical_aid,
         saved=request.args.get("saved"),
         deleted=request.args.get("deleted"),
@@ -206,16 +248,7 @@ def create_session(patient_id: int):
                     ("InFacility", "FacilityName", "ReferringDr", "MedicalAid", "Codes", "SessionDate", "SessionCode", "PatientID")
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ''',
-                (
-                    form.get("InFacility", "").strip(),
-                    form.get("FacilityName", "").strip(),
-                    form.get("ReferringDr", "").strip(),
-                    form.get("MedicalAid", "").strip(),
-                    form.get("Codes", "").strip(),
-                    form.get("SessionDate", "").strip(),
-                    form.get("SessionCode", "").strip(),
-                    patient_id,
-                ),
+                (*session_form_values(form), patient_id),
             )
     return redirect(url_for("patient_sessions", patient_id=patient_id, saved="new"))
 
@@ -231,21 +264,79 @@ def update_session(patient_id: int, session_rowid: int):
                 SET "InFacility" = ?, "FacilityName" = ?, "ReferringDr" = ?, "MedicalAid" = ?, "Codes" = ?, "SessionDate" = ?, "SessionCode" = ?
                 WHERE rowid = ? AND "PatientID" = ?
                 ''',
-                (
-                    form.get("InFacility", "").strip(),
-                    form.get("FacilityName", "").strip(),
-                    form.get("ReferringDr", "").strip(),
-                    form.get("MedicalAid", "").strip(),
-                    form.get("Codes", "").strip(),
-                    form.get("SessionDate", "").strip(),
-                    form.get("SessionCode", "").strip(),
-                    session_rowid,
-                    patient_id,
-                ),
+                (*session_form_values(form), session_rowid, patient_id),
             )
             if cur.rowcount == 0:
                 abort(404)
     return redirect(url_for("patient_sessions", patient_id=patient_id, saved=session_rowid))
+
+
+@app.get("/maintenance")
+def maintenance():
+    with closing(open_db()) as conn:
+        dropdown_options = load_dropdown_options(conn)
+    return render_template(
+        "maintenance.html",
+        columns=DROPDOWN_COLUMNS,
+        dropdown_options=dropdown_options,
+        saved=request.args.get("saved"),
+        deleted=request.args.get("deleted"),
+        error=request.args.get("error"),
+    )
+
+
+@app.post("/maintenance/add")
+def add_dropdown_option():
+    column_name = request.form.get("ColumnName", "").strip()
+    value = request.form.get("Value", "").strip()
+    if column_name not in DROPDOWN_COLUMNS:
+        abort(400)
+    if not value:
+        return redirect(url_for("maintenance", error="Value cannot be empty."))
+
+    with closing(open_db()) as conn:
+        ensure_dropdown_table(conn)
+        try:
+            with conn:
+                conn.execute(
+                    'INSERT INTO "DropDownOption" ("ColumnName", "Value") VALUES (?, ?)',
+                    (column_name, value),
+                )
+        except sqlite3.IntegrityError:
+            return redirect(url_for("maintenance", error=f'"{value}" already exists in {column_name}.'))
+    return redirect(url_for("maintenance", saved=column_name))
+
+
+@app.post("/maintenance/<int:option_id>/update")
+def update_dropdown_option(option_id: int):
+    value = request.form.get("Value", "").strip()
+    if not value:
+        return redirect(url_for("maintenance", error="Value cannot be empty."))
+
+    with closing(open_db()) as conn:
+        ensure_dropdown_table(conn)
+        try:
+            with conn:
+                cur = conn.execute(
+                    'UPDATE "DropDownOption" SET "Value" = ? WHERE "ID" = ?',
+                    (value, option_id),
+                )
+                if cur.rowcount == 0:
+                    abort(404)
+        except sqlite3.IntegrityError:
+            return redirect(url_for("maintenance", error=f'"{value}" already exists.'))
+    return redirect(url_for("maintenance", saved=option_id))
+
+
+@app.post("/maintenance/<int:option_id>/delete")
+def delete_dropdown_option(option_id: int):
+    with closing(open_db()) as conn:
+        ensure_dropdown_table(conn)
+        with conn:
+            cur = conn.execute('DELETE FROM "DropDownOption" WHERE "ID" = ?', (option_id,))
+            if cur.rowcount == 0:
+                abort(404)
+    return redirect(url_for("maintenance", deleted=option_id))
 
 
 @app.post("/patient/<int:patient_id>/sessions/<int:session_rowid>/delete")

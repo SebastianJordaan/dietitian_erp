@@ -1,6 +1,43 @@
 {% extends "base.html" %}
 {% block title %}SessionInfo - Patient #{{ patient["ID"] }}{% endblock %}
 {% block content %}
+  {% macro render_select(form_id, col_name, options, current_value, css_class="") %}
+    {% set val = current_value or "" %}
+    {% set ns = namespace(found=false) %}
+    <select form="{{ form_id }}" name="{{ col_name }}"{% if css_class %} class="{{ css_class }}"{% endif %}>
+      <option value=""></option>
+      {% for opt in options %}
+        {% if opt["Value"] == val %}{% set ns.found = true %}{% endif %}
+        <option value="{{ opt['Value'] }}" {% if opt["Value"] == val %}selected{% endif %}>{{ opt["Value"] }}</option>
+      {% endfor %}
+      {% if val and not ns.found %}
+        <option value="{{ val }}" selected>{{ val }}</option>
+      {% endif %}
+    </select>
+  {% endmacro %}
+
+  {% macro render_codes(form_id, current_value) %}
+    {% set codes = [] %}
+    {% for raw in (current_value or "").split(",") %}
+      {% set code = raw.strip() %}
+      {% if code %}{% set _ = codes.append(code) %}{% endif %}
+    {% endfor %}
+    <div class="codes-cell">
+      <input type="hidden" form="{{ form_id }}" name="Codes" value="{{ codes | join(',') }}">
+      <div class="code-list">
+        {% for code in codes %}
+          <span class="code-chip" data-code="{{ code }}">{{ code }}<button type="button" class="code-remove" aria-label="Remove {{ code }}">&times;</button></span>
+        {% endfor %}
+      </div>
+      <select class="code-picker">
+        <option value="">+ Add code...</option>
+        {% for opt in dropdown_options["Codes"] %}
+          <option value="{{ opt['Value'] }}">{{ opt["Value"] }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  {% endmacro %}
+
   <div class="toolbar">
     <h1>SessionInfo — Patient #{{ patient["ID"] }}: {{ patient["FirstNames"] or "" }} {{ patient["Surname"] or "" }}</h1>
     <a class="btn secondary" href="{{ url_for('index') }}">Back to Patients</a>
@@ -35,13 +72,13 @@
             New
             <form id="session-new" method="post" action="{{ url_for('create_session', patient_id=patient['ID']) }}"></form>
           </td>
-          <td><input form="session-new" class="short" name="InFacility" placeholder="Yes/No"></td>
-          <td><input form="session-new" name="FacilityName"></td>
-          <td><input form="session-new" name="ReferringDr"></td>
+          <td>{{ render_select("session-new", "InFacility", dropdown_options["InFacility"], "", "short") }}</td>
+          <td>{{ render_select("session-new", "FacilityName", dropdown_options["FacilityName"], "") }}</td>
+          <td>{{ render_select("session-new", "ReferringDr", dropdown_options["ReferringDr"], "") }}</td>
           <td><input form="session-new" class="wide" name="MedicalAid" value="{{ default_medical_aid }}"></td>
-          <td><input form="session-new" name="Codes"></td>
+          <td>{{ render_codes("session-new", "") }}</td>
           <td><input form="session-new" type="date" name="SessionDate"></td>
-          <td><input form="session-new" class="short" name="SessionCode"></td>
+          <td>{{ render_select("session-new", "SessionCode", dropdown_options["SessionCode"], "", "short") }}</td>
           <td><button class="btn" type="submit" form="session-new">Create</button></td>
         </tr>
 
@@ -52,13 +89,13 @@
               #{{ s["rowid"] }}
               <form id="{{ form_id }}" method="post" action="{{ url_for('update_session', patient_id=patient['ID'], session_rowid=s['rowid']) }}"></form>
             </td>
-            <td><input form="{{ form_id }}" class="short" name="InFacility" value="{{ s['InFacility'] or '' }}"></td>
-            <td><input form="{{ form_id }}" name="FacilityName" value="{{ s['FacilityName'] or '' }}"></td>
-            <td><input form="{{ form_id }}" name="ReferringDr" value="{{ s['ReferringDr'] or '' }}"></td>
+            <td>{{ render_select(form_id, "InFacility", dropdown_options["InFacility"], s["InFacility"], "short") }}</td>
+            <td>{{ render_select(form_id, "FacilityName", dropdown_options["FacilityName"], s["FacilityName"]) }}</td>
+            <td>{{ render_select(form_id, "ReferringDr", dropdown_options["ReferringDr"], s["ReferringDr"]) }}</td>
             <td><input form="{{ form_id }}" class="wide" name="MedicalAid" value="{{ s['MedicalAid'] or '' }}"></td>
-            <td><input form="{{ form_id }}" name="Codes" value="{{ s['Codes'] or '' }}"></td>
+            <td>{{ render_codes(form_id, s["Codes"]) }}</td>
             <td><input form="{{ form_id }}" type="date" name="SessionDate" value="{{ s['SessionDate'] or '' }}"></td>
-            <td><input form="{{ form_id }}" class="short" name="SessionCode" value="{{ s['SessionCode'] or '' }}"></td>
+            <td>{{ render_select(form_id, "SessionCode", dropdown_options["SessionCode"], s["SessionCode"], "short") }}</td>
             <td>
               <div class="actions">
                 <button class="btn" type="submit" form="{{ form_id }}">Save</button>
@@ -72,4 +109,42 @@
       </tbody>
     </table>
   </div>
+
+  <script>
+    function syncCodes(cell) {
+      const codes = Array.from(cell.querySelectorAll(".code-chip"), (el) => el.dataset.code);
+      cell.querySelector('input[name="Codes"]').value = codes.join(",");
+    }
+
+    document.addEventListener("change", (event) => {
+      const picker = event.target.closest(".code-picker");
+      if (!picker || !picker.value) return;
+      const cell = picker.closest(".codes-cell");
+      const code = picker.value;
+      const exists = Array.from(cell.querySelectorAll(".code-chip")).some((el) => el.dataset.code === code);
+      if (!exists) {
+        const chip = document.createElement("span");
+        chip.className = "code-chip";
+        chip.dataset.code = code;
+        chip.append(document.createTextNode(code));
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "code-remove";
+        btn.setAttribute("aria-label", `Remove ${code}`);
+        btn.textContent = "\u00d7";
+        chip.append(btn);
+        cell.querySelector(".code-list").append(chip);
+        syncCodes(cell);
+      }
+      picker.value = "";
+    });
+
+    document.addEventListener("click", (event) => {
+      const removeBtn = event.target.closest(".code-remove");
+      if (!removeBtn) return;
+      const cell = removeBtn.closest(".codes-cell");
+      removeBtn.closest(".code-chip").remove();
+      syncCodes(cell);
+    });
+  </script>
 {% endblock %}
