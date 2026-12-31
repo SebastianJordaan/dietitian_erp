@@ -48,3 +48,19 @@ services:
       - /home/sebastian/erp-data/documents:/data/documents
       - ${GDRIVE_SA_KEY_PATH:-/home/sebastian/erp-data/gdrive/service-account.json}:/config/service-account.json:ro
       - ./gdrive-sync/sync.sh:/scripts/sync.sh:ro
+
+  gsheets-sync:
+    build:
+      context: ./gsheets-sync
+      dockerfile: Dockerfile
+    container_name: erp-gsheets-sync
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      DB_PATH: /data/database/database.db
+      GSHEET_ID: ${GSHEET_ID:?Set GSHEET_ID in .env}
+      GOOGLE_SA_KEY_PATH: /config/service-account.json
+      SYNC_INTERVAL_SECONDS: ${GSHEET_SYNC_INTERVAL_SECONDS:-300}
+    volumes:
+      - /home/sebastian/erp-data/database:/data/database
+      - ${GDRIVE_SA_KEY_PATH:-/home/sebastian/erp-data/gdrive/service-account.json}:/config/service-account.json:ro
